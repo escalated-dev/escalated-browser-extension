@@ -65,6 +65,22 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('refreshes an overlapping ticket in place rather than showing it twice', async () => {
+    sendMessage
+      .mockResolvedValueOnce(page({ data: [ticket(1), ticket(2)], last_page: 2 }))
+      .mockResolvedValueOnce(
+        page({ data: [ticket(2, { subject: 'Updated' }), ticket(3)], current_page: 2, last_page: 2 }),
+      )
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('button.more').trigger('click')
+    await flushPromises()
+    const rows = w.findAll('button.row')
+    expect(rows).toHaveLength(3)
+    expect(rows[1]!.text()).toContain('Updated')
+    expect(rows[2]!.text()).toContain('ESC-3')
+  })
+
   it('loads Mine by default and maps tabs to queries', async () => {
     const w = mount(QueueView, { props: { session } })
     await flushPromises()

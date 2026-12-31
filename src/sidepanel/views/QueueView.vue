@@ -68,7 +68,10 @@ async function load(next: number): Promise<void> {
   try {
     const res = await send('listTickets', { ...query(), page: next })
     if (mine !== seq) return
-    items.value = next === 1 ? res.data : [...items.value, ...res.data]
+    // A recently updated ticket can move between pages while the queue is open.
+    const rows = new Map((next === 1 ? [] : items.value).map((item) => [item.id, item]))
+    for (const item of res.data) rows.set(item.id, item)
+    items.value = [...rows.values()]
     page.value = res.meta.current_page
     lastPage.value = res.meta.last_page
   } catch {
