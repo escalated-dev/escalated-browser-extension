@@ -125,6 +125,24 @@ describe('CreateView submit', () => {
     expect(w.get('.form-error').text()).toContain('Contact a department manager.')
   })
 
+  it('focuses and describes fields rejected locally or by the helpdesk', async () => {
+    const w = await open()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.get('input.subject').element)
+    expect(w.get('input.subject').attributes('aria-describedby')).toBe(
+      w.get('[data-field=subject] [role=alert]').attributes('id'),
+    )
+    await fill(w)
+    handlers.createTicket = () =>
+      fail(422, 'Invalid', { 'requester.name': ['Enter the full name.'], priority: ['Not allowed'] })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.get('input.name').element)
+    expect(w.get('select.priority').attributes('aria-invalid')).toBe('true')
+    expect(w.get('input.name').attributes('aria-describedby')).toBe('create-name-error')
+  })
+
   it('validates required fields and the email before calling the API', async () => {
     const w = await open()
     await w.find('form').trigger('submit')

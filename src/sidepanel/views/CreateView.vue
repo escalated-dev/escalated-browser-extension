@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import type { CreateTicketInput, Department, Session } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { send } from '@/background/messages'
@@ -89,9 +89,17 @@ function applyServerErrors(all: Record<string, string[]>): void {
   formError.value = general.join(' ')
 }
 
+const formElement = ref<HTMLFormElement | null>(null)
+function focusError(): void {
+  void nextTick(() => formElement.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+}
+
 async function submit(): Promise<void> {
   if (busy.value) return
-  if (!validate()) return
+  if (!validate()) {
+    focusError()
+    return
+  }
   busy.value = true
   const email = form.email.trim()
   const body: CreateTicketInput = {
@@ -109,6 +117,7 @@ async function submit(): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError && e.status === 422 && e.errors && Object.keys(e.errors).length > 0) {
       applyServerErrors(e.errors)
+      focusError()
       if (!formError.value && Object.keys(errors).length === 0) formError.value = e.message
     } else {
       formError.value = e instanceof ApiError && e.message ? e.message : en.create.failed
@@ -120,7 +129,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <form class="create" novalidate @submit.prevent="submit">
+  <form ref="formElement" class="create" novalidate @submit.prevent="submit">
     <div class="top">
       <button type="button" class="cancel" @click="showQueue">{{ en.create.cancel }}</button>
       <h1 class="title">{{ en.create.title }}</h1>
@@ -131,12 +140,15 @@ async function submit(): Promise<void> {
       <input
         id="create-subject"
         v-model="form.subject"
+        :aria-describedby="errors.subject ? 'create-subject-error' : undefined"
         class="subject"
         type="text"
         :maxlength="SUBJECT_MAX"
         :aria-invalid="errors.subject ? 'true' : undefined"
       />
-      <p v-if="errors.subject" class="field-error" role="alert">{{ errors.subject }}</p>
+      <p v-if="errors.subject" id="create-subject-error" class="field-error" role="alert">
+        {{ errors.subject }}
+      </p>
     </div>
 
     <div class="field" data-field="description">
@@ -144,12 +156,15 @@ async function submit(): Promise<void> {
       <textarea
         id="create-description"
         v-model="form.description"
+        :aria-describedby="errors.description ? 'create-description-error' : undefined"
         class="description"
         rows="8"
         :maxlength="DESCRIPTION_MAX"
         :aria-invalid="errors.description ? 'true' : undefined"
       ></textarea>
-      <p v-if="errors.description" class="field-error" role="alert">{{ errors.description }}</p>
+      <p v-if="errors.description" id="create-description-error" class="field-error" role="alert">
+        {{ errors.description }}
+      </p>
     </div>
 
     <div class="field" data-field="email">
@@ -157,37 +172,62 @@ async function submit(): Promise<void> {
       <input
         id="create-email"
         v-model="form.email"
+        :aria-describedby="errors.email ? 'create-email-error' : undefined"
         class="email"
         type="email"
         autocomplete="off"
         :aria-invalid="errors.email ? 'true' : undefined"
       />
-      <p v-if="errors.email" class="field-error" role="alert">{{ errors.email }}</p>
+      <p v-if="errors.email" id="create-email-error" class="field-error" role="alert">{{ errors.email }}</p>
     </div>
 
     <div class="field" data-field="name">
       <label for="create-name">{{ en.create.name }}</label>
-      <input id="create-name" v-model="form.name" class="name" type="text" autocomplete="off" />
-      <p v-if="errors.name" class="field-error" role="alert">{{ errors.name }}</p>
+      <input
+        id="create-name"
+        v-model="form.name"
+        :aria-describedby="errors.name ? 'create-name-error' : undefined"
+        :aria-invalid="errors.name ? 'true' : undefined"
+        class="name"
+        type="text"
+        autocomplete="off"
+      />
+      <p v-if="errors.name" id="create-name-error" class="field-error" role="alert">{{ errors.name }}</p>
     </div>
 
     <div class="row">
       <div class="field" data-field="priority">
         <label for="create-priority">{{ en.create.priority }}</label>
-        <select id="create-priority" v-model="form.priority" class="priority">
+        <select
+          id="create-priority"
+          v-model="form.priority"
+          :aria-describedby="errors.priority ? 'create-priority-error' : undefined"
+          :aria-invalid="errors.priority ? 'true' : undefined"
+          class="priority"
+        >
           <option value="">{{ en.create.priorityDefault }}</option>
           <option v-for="p in PRIORITIES" :key="p" :value="p">{{ en.ticket.priorities[p] }}</option>
         </select>
-        <p v-if="errors.priority" class="field-error" role="alert">{{ errors.priority }}</p>
+        <p v-if="errors.priority" id="create-priority-error" class="field-error" role="alert">
+          {{ errors.priority }}
+        </p>
       </div>
 
       <div v-if="activeDepartments.length > 0" class="field" data-field="department">
         <label for="create-department">{{ en.create.department }}</label>
-        <select id="create-department" v-model="form.department" class="department">
+        <select
+          id="create-department"
+          v-model="form.department"
+          :aria-describedby="errors.department ? 'create-department-error' : undefined"
+          :aria-invalid="errors.department ? 'true' : undefined"
+          class="department"
+        >
           <option value="">{{ en.create.departmentNone }}</option>
           <option v-for="d in activeDepartments" :key="d.id" :value="String(d.id)">{{ d.name }}</option>
         </select>
-        <p v-if="errors.department" class="field-error" role="alert">{{ errors.department }}</p>
+        <p v-if="errors.department" id="create-department-error" class="field-error" role="alert">
+          {{ errors.department }}
+        </p>
       </div>
     </div>
 
