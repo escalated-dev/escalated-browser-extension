@@ -45,6 +45,7 @@ const lastPage = ref(0)
 const loading = ref(false)
 const failed = ref(false)
 let seq = 0
+let failedPage = 1
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const query = (): TicketQuery => {
@@ -76,6 +77,7 @@ async function load(next: number): Promise<void> {
     lastPage.value = res.meta.last_page
   } catch {
     if (mine !== seq) return
+    failedPage = next
     failed.value = true
   } finally {
     if (mine === seq) loading.value = false
@@ -153,14 +155,14 @@ const empty = computed(() => {
 
     <p v-if="failed" class="state error" role="alert">
       {{ en.queue.loadError }}
-      <button type="button" class="link" @click="load(page + 1)">{{ en.queue.retry }}</button>
+      <button type="button" class="link" @click="load(failedPage)">{{ en.queue.retry }}</button>
     </p>
     <p v-else-if="!loading && items.length === 0" class="state">{{ empty }}</p>
 
     <TicketRow v-for="t in items" :key="t.id" :ticket="t" @open="emit('open', $event)" />
 
     <p v-if="loading" class="state" role="status">{{ en.queue.loading }}</p>
-    <button v-else-if="hasMore" type="button" class="more" @click="load(page + 1)">
+    <button v-else-if="hasMore && !failed" type="button" class="more" @click="load(page + 1)">
       {{ en.queue.loadMore }}
     </button>
   </div>

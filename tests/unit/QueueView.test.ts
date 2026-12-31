@@ -65,6 +65,23 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('shows just the retry action on a failed second page and preserves the first page', async () => {
+    sendMessage
+      .mockResolvedValueOnce(page({ data: [ticket(1)], last_page: 2 }))
+      .mockResolvedValueOnce({ ok: false, error: { status: 503, message: 'retry later' } })
+      .mockResolvedValueOnce(page({ data: [ticket(2)], current_page: 2, last_page: 2 }))
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('button.more').trigger('click')
+    await flushPromises()
+    expect(w.find('button.more').exists()).toBe(false)
+    expect(w.findAll('button.row')).toHaveLength(1)
+    await w.get('button.link').trigger('click')
+    await flushPromises()
+    expect(listArgs().map((q) => q.page)).toEqual([1, 2, 2])
+    expect(w.findAll('button.row')).toHaveLength(2)
+  })
+
   it('refreshes an overlapping ticket in place rather than showing it twice', async () => {
     sendMessage
       .mockResolvedValueOnce(page({ data: [ticket(1), ticket(2)], last_page: 2 }))
