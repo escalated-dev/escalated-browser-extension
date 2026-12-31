@@ -106,6 +106,7 @@ async function submit(): Promise<void> {
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault()
     void submit()

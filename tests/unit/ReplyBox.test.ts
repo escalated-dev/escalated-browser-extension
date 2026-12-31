@@ -33,6 +33,15 @@ afterEach(() => {
 })
 
 describe('ReplyBox', () => {
+  it('does not send when committing an input method candidate', async () => {
+    const w = box()
+    await flushPromises()
+    await w.get('textarea').setValue('こんにちは')
+    await w.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+    expect(replyCalls()).toHaveLength(0)
+    w.unmount()
+  })
+
   it('persists internal notes separately and restores the public draft on reopen', async () => {
     const w = box()
     await flushPromises()
