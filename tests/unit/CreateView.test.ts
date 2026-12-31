@@ -114,6 +114,17 @@ describe('CreateView submit', () => {
     await w.find('input.email').setValue(email)
   }
 
+  it('shows a general validation message for an unavailable department field', async () => {
+    handlers.departments = () => fail(500, 'Unavailable')
+    handlers.createTicket = () => fail(422, 'Invalid', { department_id: ['Contact a department manager.'] })
+    const w = await open()
+    await fill(w)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('select.department').exists()).toBe(false)
+    expect(w.get('.form-error').text()).toContain('Contact a department manager.')
+  })
+
   it('validates required fields and the email before calling the API', async () => {
     const w = await open()
     await w.find('form').trigger('submit')

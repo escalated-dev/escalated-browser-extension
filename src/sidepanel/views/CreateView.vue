@@ -83,7 +83,7 @@ function applyServerErrors(all: Record<string, string[]>): void {
   for (const [key, messages] of Object.entries(all)) {
     const text = messages.join(' ')
     const field = FIELD_FOR_KEY[key]
-    if (field) errors[field] = text
+    if (field && !(field === 'department' && activeDepartments.value.length === 0)) errors[field] = text
     else general.push(text)
   }
   formError.value = general.join(' ')
