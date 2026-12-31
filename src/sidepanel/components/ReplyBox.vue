@@ -51,6 +51,7 @@ watch(
   body,
   (text) => {
     if (restoring) return
+    error.value = ''
     draftVersion++
     clearTimeout(timer)
     timer = setTimeout(() => {

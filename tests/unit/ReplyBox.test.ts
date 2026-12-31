@@ -33,6 +33,19 @@ afterEach(() => {
 })
 
 describe('ReplyBox', () => {
+  it('removes an obsolete rejection when editing the reply', async () => {
+    sendMessage.mockResolvedValueOnce({ ok: false, error: { status: 422, message: 'Too short' } })
+    const w = box()
+    await flushPromises()
+    await w.get('textarea').setValue('x')
+    await w.get('button.send').trigger('click')
+    await flushPromises()
+    expect(w.get('[role=alert]').text()).toBe('Too short')
+    await w.get('textarea').setValue('Longer text')
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    w.unmount()
+  })
+
   it('does not send when committing an input method candidate', async () => {
     const w = box()
     await flushPromises()
