@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import type { CreateTicketInput, Department, Session } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { send } from '@/background/messages'
@@ -41,6 +41,15 @@ const departments = ref<Department[]>([])
 const busy = ref(false)
 const errors = reactive<Partial<Record<Field, string>>>({})
 const formError = ref('')
+
+for (const field of Object.keys(form) as Field[]) {
+  watch(
+    () => form[field],
+    () => {
+      delete errors[field]
+    },
+  )
+}
 
 const activeDepartments = computed(() => departments.value.filter((d) => d.is_active))
 

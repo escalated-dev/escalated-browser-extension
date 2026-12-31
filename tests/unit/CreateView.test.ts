@@ -143,6 +143,15 @@ describe('CreateView submit', () => {
     expect(w.get('input.name').attributes('aria-describedby')).toBe('create-name-error')
   })
 
+  it('clears corrected fields while keeping unrelated validation messages', async () => {
+    const w = await open()
+    await w.get('form').trigger('submit')
+    await w.get('input.subject').setValue('Working subject')
+    expect(w.find('[data-field=subject] .field-error').exists()).toBe(false)
+    expect(w.get('input.subject').attributes('aria-invalid')).toBeUndefined()
+    expect(w.find('[data-field=email] .field-error').exists()).toBe(true)
+  })
+
   it('validates required fields and the email before calling the API', async () => {
     const w = await open()
     await w.find('form').trigger('submit')
