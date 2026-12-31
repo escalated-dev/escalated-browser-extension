@@ -65,6 +65,25 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('refreshes the current queue in place and retries page one after a refresh failure', async () => {
+    sendMessage
+      .mockResolvedValueOnce(page({ data: [] }))
+      .mockResolvedValueOnce(page({ data: [ticket(1)], last_page: 3 }))
+      .mockResolvedValueOnce({ ok: false, error: { status: 500, message: 'Oops' } })
+      .mockResolvedValueOnce(page({ data: [ticket(2)] }))
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('select').setValue('closed')
+    await flushPromises()
+    await w.get('button.refresh').trigger('click')
+    await flushPromises()
+    expect(w.get('button.row').text()).toContain('ESC-1')
+    await w.get('button.link:not(.refresh)').trigger('click')
+    await flushPromises()
+    expect(listArgs()[3]).toEqual({ assigned_to: 7, status: 'closed', page: 1 })
+    expect(w.get('button.row').text()).toContain('ESC-2')
+  })
+
   it('shows just the retry action on a failed second page and preserves the first page', async () => {
     sendMessage
       .mockResolvedValueOnce(page({ data: [ticket(1)], last_page: 2 }))

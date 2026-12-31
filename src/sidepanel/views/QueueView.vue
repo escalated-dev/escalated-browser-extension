@@ -151,6 +151,16 @@ const empty = computed(() => {
       <select id="queue-status" v-model="status">
         <option v-for="o in statusOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
       </select>
+      <button
+        type="button"
+        class="refresh"
+        :disabled="loading"
+        :aria-label="en.queue.refresh"
+        :title="en.queue.refresh"
+        @click="load(1)"
+      >
+        <span aria-hidden="true">↻</span>
+      </button>
     </div>
 
     <p v-if="failed" class="state error" role="alert">
@@ -246,6 +256,19 @@ select:focus-visible {
   border: 0;
   text-decoration: underline;
   cursor: pointer;
+}
+.refresh {
+  font-size: 18px;
+  border: 0;
+  color: var(--esc-panel-accent);
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  padding: 0 4px;
+}
+.refresh:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 .more {
   display: block;

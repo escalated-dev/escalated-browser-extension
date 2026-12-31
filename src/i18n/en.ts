@@ -47,6 +47,7 @@ export const en = {
     unassigned: 'Unassigned',
     open: 'All open',
     searchLabel: 'Search tickets',
+    refresh: 'Refresh tickets',
     searchPlaceholder: 'Search tickets',
     statusLabel: 'Status',
     anyOpenStatus: 'Any open status',
