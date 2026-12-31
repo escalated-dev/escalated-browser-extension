@@ -33,6 +33,31 @@ afterEach(() => {
 })
 
 describe('ReplyBox', () => {
+  it('persists internal notes separately and restores the public draft on reopen', async () => {
+    const w = box()
+    await flushPromises()
+    await w.get('textarea').setValue('Public')
+    await w.findAll('button.mode')[1]!.trigger('click')
+    await flushPromises()
+    expect(value(w)).toBe('')
+    await w.get('textarea').setValue('Agent only')
+    w.unmount()
+    await flushPromises()
+    expect(getChromeFake().storage.session.dump()).toEqual({
+      'draft:ESC-1': 'Public',
+      'draft:ESC-1:note': 'Agent only',
+    })
+    const again = box()
+    await flushPromises()
+    expect(value(again)).toBe('Public')
+    await again.findAll('button.mode')[1]!.trigger('click')
+    await flushPromises()
+    expect(value(again)).toBe('Agent only')
+    await again.get('button.send').trigger('click')
+    await flushPromises()
+    expect(getChromeFake().storage.session.dump()).toEqual({ 'draft:ESC-1': 'Public' })
+  })
+
   it('sends a public reply by default and a note after toggling', async () => {
     const w = box()
     await flushPromises()

@@ -17,21 +17,25 @@ const sending = ref(false)
 const error = ref('')
 const area = ref<HTMLTextAreaElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
-let loaded = false
+let draftVersion = 0
+let restoring = false
 
-const draftKey = () => `draft:${props.reference}`
+const draftKey = () => (internal.value ? `draft:${props.reference}:note` : `draft:${props.reference}`)
 
 async function loadDraft(): Promise<void> {
-  loaded = false
+  const version = ++draftVersion
   const key = draftKey()
   try {
     const stored = (await chrome.storage.session.get(key))[key]
     // Do not clobber what the agent typed while the read was pending.
-    if (typeof stored === 'string' && body.value === '') body.value = stored
+    if (version === draftVersion && typeof stored === 'string' && body.value === '') {
+      restoring = true
+      body.value = stored
+      restoring = false
+    }
   } catch {
     // Drafts are a convenience.
   }
-  loaded = true
 }
 
 async function saveDraft(text: string): Promise<void> {
@@ -43,20 +47,43 @@ async function saveDraft(text: string): Promise<void> {
   }
 }
 
-watch(body, (text) => {
-  if (!loaded) return
-  clearTimeout(timer)
-  timer = setTimeout(() => void saveDraft(text), DRAFT_DELAY_MS)
-})
+watch(
+  body,
+  (text) => {
+    if (restoring) return
+    draftVersion++
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = undefined
+      void saveDraft(text)
+    }, DRAFT_DELAY_MS)
+  },
+  { flush: 'sync' },
+)
 
-onMounted(loadDraft)
-onBeforeUnmount(() => {
-  // Flush so leaving the ticket inside the debounce window does not lose the text.
+function flushDraft(): void {
+  draftVersion++
   if (timer !== undefined) {
     clearTimeout(timer)
+    timer = undefined
     void saveDraft(body.value)
   }
-})
+}
+
+function switchMode(note: boolean): void {
+  if (internal.value === note || sending.value) return
+  flushDraft()
+  internal.value = note
+  error.value = ''
+  restoring = true
+  body.value = ''
+  restoring = false
+  void loadDraft()
+  area.value?.focus()
+}
+
+onMounted(loadDraft)
+onBeforeUnmount(flushDraft)
 
 async function submit(): Promise<void> {
   const text = body.value.trim()
@@ -70,9 +97,9 @@ async function submit(): Promise<void> {
     sending.value = false
     return
   }
+  body.value = ''
   clearTimeout(timer)
   timer = undefined
-  body.value = ''
   await saveDraft('')
   sending.value = false
   emit('sent')
@@ -107,7 +134,7 @@ function insertCanned(text: string): void {
           class="mode"
           :aria-pressed="!internal"
           :disabled="sending"
-          @click="internal = false"
+          @click="switchMode(false)"
         >
           {{ en.reply.reply }}
         </button>
@@ -116,7 +143,7 @@ function insertCanned(text: string): void {
           class="mode"
           :aria-pressed="internal"
           :disabled="sending"
-          @click="internal = true"
+          @click="switchMode(true)"
         >
           {{ en.reply.note }}
         </button>
