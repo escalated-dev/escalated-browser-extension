@@ -15,13 +15,22 @@ const PRIORITIES = ['low', 'medium', 'high', 'urgent', 'critical'] as const
 
 type Field = 'subject' | 'description' | 'email' | 'name' | 'priority' | 'department'
 
+// HTML maxlength counts UTF-16 units. Avoid splitting a surrogate pair at the limit.
+function clip(text: string, limit: number): string {
+  if (text.length <= limit) return text
+  const last = text.charCodeAt(limit - 1)
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
+}
+
 function initialDescription(): string {
-  const parts = [props.prefill?.selection?.trim() ?? '', props.prefill?.url ?? ''].filter(Boolean)
-  return parts.join('\n\n').slice(0, DESCRIPTION_MAX)
+  const url = clip(props.prefill?.url ?? '', DESCRIPTION_MAX)
+  const remaining = DESCRIPTION_MAX - (url ? url.length + 2 : 0)
+  const selection = clip(props.prefill?.selection?.trim() ?? '', Math.max(0, remaining))
+  return [selection, url].filter(Boolean).join('\n\n')
 }
 
 const form = reactive({
-  subject: (props.prefill?.title ?? '').trim().slice(0, SUBJECT_MAX),
+  subject: clip((props.prefill?.title ?? '').trim(), SUBJECT_MAX),
   description: initialDescription(),
   email: '',
   name: '',
@@ -86,7 +95,7 @@ async function submit(): Promise<void> {
   busy.value = true
   const email = form.email.trim()
   const body: CreateTicketInput = {
-    subject: form.subject.trim().slice(0, SUBJECT_MAX),
+    subject: clip(form.subject.trim(), SUBJECT_MAX),
     description: form.description,
     requester: { name: form.name.trim() || (email.split('@')[0] ?? email), email },
   }

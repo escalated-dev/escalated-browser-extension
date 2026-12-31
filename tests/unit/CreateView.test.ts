@@ -80,6 +80,17 @@ describe('CreateView prefill', () => {
     expect(val(await open(), 'input.subject')).toBe('')
   })
 
+  it('keeps a source URL and avoids truncating emoji in long selections and titles', async () => {
+    const url = 'https://shop.test/orders'
+    const w = await open({ title: 'x'.repeat(254) + '✨🍊', selection: '🍊'.repeat(40000), url })
+    expect(val(w, 'input.subject')).toHaveLength(255)
+    const body = val(w, 'textarea.description')
+    expect(body.length).toBeLessThanOrEqual(65535)
+    expect(body.endsWith('🍊\n\n' + url)).toBe(true)
+    const other = await open({ title: 'x'.repeat(254) + '🍊' })
+    expect(val(other, 'input.subject')).toBe('x'.repeat(254))
+  })
+
   it('trims the subject to 255 characters', async () => {
     const w = await open({ title: 'x'.repeat(400) })
     expect(val(w, 'input.subject')).toHaveLength(255)
