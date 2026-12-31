@@ -97,6 +97,13 @@ watch(status, reload)
 watch(openFilter, () => {
   if (status.value === 'default') reload()
 })
+function searchNow(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  clearTimeout(timer)
+  term.value = search.value.trim()
+}
+
 watch(search, (v) => {
   clearTimeout(timer)
   timer = setTimeout(() => {
@@ -146,6 +153,7 @@ const empty = computed(() => {
         type="search"
         autocomplete="off"
         :placeholder="en.queue.searchPlaceholder"
+        @keydown.enter="searchNow"
       />
       <label class="sr" for="queue-status">{{ en.queue.statusLabel }}</label>
       <select id="queue-status" v-model="status">

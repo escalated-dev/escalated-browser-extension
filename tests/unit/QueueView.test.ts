@@ -65,6 +65,21 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('submits with Enter once, ignoring IME composition', async () => {
+    vi.useFakeTimers()
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    const input = w.get('#queue-search')
+    await input.setValue('  billing  ')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(listArgs()).toHaveLength(1)
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(listArgs()[1]).toEqual({ assigned_to: 7, search: 'billing', page: 1 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listArgs()).toHaveLength(2)
+  })
+
   it('refreshes the current queue in place and retries page one after a refresh failure', async () => {
     sendMessage
       .mockResolvedValueOnce(page({ data: [] }))
