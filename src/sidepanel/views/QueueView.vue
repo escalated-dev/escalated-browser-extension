@@ -45,6 +45,7 @@ const lastPage = ref(0)
 const loading = ref(false)
 const failed = ref(false)
 let seq = 0
+let failedPage = 1
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const query = (): TicketQuery => {
@@ -68,11 +69,15 @@ async function load(next: number): Promise<void> {
   try {
     const res = await send('listTickets', { ...query(), page: next })
     if (mine !== seq) return
-    items.value = next === 1 ? res.data : [...items.value, ...res.data]
+    // A recently updated ticket can move between pages while the queue is open.
+    const rows = new Map((next === 1 ? [] : items.value).map((item) => [item.id, item]))
+    for (const item of res.data) rows.set(item.id, item)
+    items.value = [...rows.values()]
     page.value = res.meta.current_page
     lastPage.value = res.meta.last_page
   } catch {
     if (mine !== seq) return
+    failedPage = next
     failed.value = true
   } finally {
     if (mine === seq) loading.value = false
@@ -86,19 +91,55 @@ function reload(): void {
   void load(1)
 }
 
-watch(tab, reload, { immediate: true })
+function changeFilter(): void {
+  clearTimeout(timer)
+  timer = undefined
+  const current = search.value.trim()
+  if (term.value !== current) term.value = current
+  else reload()
+}
+
+watch([tab, status], changeFilter, { immediate: true })
 watch(term, reload)
-watch(status, reload)
 watch(openFilter, () => {
-  if (status.value === 'default') reload()
+  if (status.value === 'default') changeFilter()
 })
+function searchNow(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  clearTimeout(timer)
+  timer = undefined
+  term.value = search.value.trim()
+}
+
 watch(search, (v) => {
   clearTimeout(timer)
+  const next = v.trim()
+  if (next === term.value) {
+    if (loading.value && timer !== undefined) reload()
+    timer = undefined
+    return
+  }
+  // Ignore any in-flight response before the new search starts.
+  seq++
+  failed.value = false
+  loading.value = true
+  items.value = []
+  page.value = lastPage.value = 0
+  if (!next) {
+    timer = undefined
+    term.value = ''
+    return
+  }
   timer = setTimeout(() => {
-    term.value = v.trim()
+    timer = undefined
+    term.value = next
   }, 300)
 })
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => {
+  seq++
+  clearTimeout(timer)
+})
 
 // Coming back from a ticket keeps the tab and search; refresh the list in place.
 let activatedOnce = false
@@ -141,23 +182,34 @@ const empty = computed(() => {
         type="search"
         autocomplete="off"
         :placeholder="en.queue.searchPlaceholder"
+        @keydown.enter="searchNow"
       />
       <label class="sr" for="queue-status">{{ en.queue.statusLabel }}</label>
       <select id="queue-status" v-model="status">
         <option v-for="o in statusOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
       </select>
+      <button
+        type="button"
+        class="refresh"
+        :disabled="loading"
+        :aria-label="en.queue.refresh"
+        :title="en.queue.refresh"
+        @click="load(1)"
+      >
+        <span aria-hidden="true">↻</span>
+      </button>
     </div>
 
     <p v-if="failed" class="state error" role="alert">
       {{ en.queue.loadError }}
-      <button type="button" class="link" @click="load(page + 1)">{{ en.queue.retry }}</button>
+      <button type="button" class="link" @click="load(failedPage)">{{ en.queue.retry }}</button>
     </p>
     <p v-else-if="!loading && items.length === 0" class="state">{{ empty }}</p>
 
     <TicketRow v-for="t in items" :key="t.id" :ticket="t" @open="emit('open', $event)" />
 
     <p v-if="loading" class="state" role="status">{{ en.queue.loading }}</p>
-    <button v-else-if="hasMore" type="button" class="more" @click="load(page + 1)">
+    <button v-else-if="hasMore && !failed" type="button" class="more" @click="load(page + 1)">
       {{ en.queue.loadMore }}
     </button>
   </div>
@@ -241,6 +293,19 @@ select:focus-visible {
   border: 0;
   text-decoration: underline;
   cursor: pointer;
+}
+.refresh {
+  font-size: 18px;
+  border: 0;
+  color: var(--esc-panel-accent);
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  padding: 0 4px;
+}
+.refresh:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 .more {
   display: block;

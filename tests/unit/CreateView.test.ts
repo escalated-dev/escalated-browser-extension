@@ -80,6 +80,17 @@ describe('CreateView prefill', () => {
     expect(val(await open(), 'input.subject')).toBe('')
   })
 
+  it('keeps a source URL and avoids truncating emoji in long selections and titles', async () => {
+    const url = 'https://shop.test/orders'
+    const w = await open({ title: 'x'.repeat(254) + '✨🍊', selection: '🍊'.repeat(40000), url })
+    expect(val(w, 'input.subject')).toHaveLength(255)
+    const body = val(w, 'textarea.description')
+    expect(body.length).toBeLessThanOrEqual(65535)
+    expect(body.endsWith('🍊\n\n' + url)).toBe(true)
+    const other = await open({ title: 'x'.repeat(254) + '🍊' })
+    expect(val(other, 'input.subject')).toBe('x'.repeat(254))
+  })
+
   it('trims the subject to 255 characters', async () => {
     const w = await open({ title: 'x'.repeat(400) })
     expect(val(w, 'input.subject')).toHaveLength(255)
@@ -102,6 +113,60 @@ describe('CreateView submit', () => {
     await w.find('textarea.description').setValue('Body')
     await w.find('input.email').setValue(email)
   }
+
+  it('shows a general validation message for an unavailable department field', async () => {
+    handlers.departments = () => fail(500, 'Unavailable')
+    handlers.createTicket = () => fail(422, 'Invalid', { department_id: ['Contact a department manager.'] })
+    const w = await open()
+    await fill(w)
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(w.find('select.department').exists()).toBe(false)
+    expect(w.get('.form-error').text()).toContain('Contact a department manager.')
+  })
+
+  it('focuses and describes fields rejected locally or by the helpdesk', async () => {
+    const w = await open()
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.get('input.subject').element)
+    expect(w.get('input.subject').attributes('aria-describedby')).toBe(
+      w.get('[data-field=subject] [role=alert]').attributes('id'),
+    )
+    await fill(w)
+    handlers.createTicket = () =>
+      fail(422, 'Invalid', { 'requester.name': ['Enter the full name.'], priority: ['Not allowed'] })
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.get('input.name').element)
+    expect(w.get('select.priority').attributes('aria-invalid')).toBe('true')
+    expect(w.get('input.name').attributes('aria-describedby')).toBe('create-name-error')
+  })
+
+  it('clears corrected fields while keeping unrelated validation messages', async () => {
+    const w = await open()
+    await w.get('form').trigger('submit')
+    await w.get('input.subject').setValue('Working subject')
+    expect(w.find('[data-field=subject] .field-error').exists()).toBe(false)
+    expect(w.get('input.subject').attributes('aria-invalid')).toBeUndefined()
+    expect(w.find('[data-field=email] .field-error').exists()).toBe(true)
+  })
+
+  it('does not navigate away from the queue when a dismissed create request finishes', async () => {
+    let release!: (value: unknown) => void
+    handlers.createTicket = () =>
+      new Promise((resolve) => {
+        release = resolve
+      })
+    const w = await open()
+    await fill(w)
+    await w.get('form').trigger('submit')
+    w.unmount()
+    showQueue()
+    release(ok({ data: { reference: 'ESC-55' } }))
+    await flushPromises()
+    expect(router.view).toBe('queue')
+  })
 
   it('validates required fields and the email before calling the API', async () => {
     const w = await open()

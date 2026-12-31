@@ -17,21 +17,25 @@ const sending = ref(false)
 const error = ref('')
 const area = ref<HTMLTextAreaElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
-let loaded = false
+let draftVersion = 0
+let restoring = false
 
-const draftKey = () => `draft:${props.reference}`
+const draftKey = () => (internal.value ? `draft:${props.reference}:note` : `draft:${props.reference}`)
 
 async function loadDraft(): Promise<void> {
-  loaded = false
+  const version = ++draftVersion
   const key = draftKey()
   try {
     const stored = (await chrome.storage.session.get(key))[key]
     // Do not clobber what the agent typed while the read was pending.
-    if (typeof stored === 'string' && body.value === '') body.value = stored
+    if (version === draftVersion && typeof stored === 'string' && body.value === '') {
+      restoring = true
+      body.value = stored
+      restoring = false
+    }
   } catch {
     // Drafts are a convenience.
   }
-  loaded = true
 }
 
 async function saveDraft(text: string): Promise<void> {
@@ -43,20 +47,44 @@ async function saveDraft(text: string): Promise<void> {
   }
 }
 
-watch(body, (text) => {
-  if (!loaded) return
-  clearTimeout(timer)
-  timer = setTimeout(() => void saveDraft(text), DRAFT_DELAY_MS)
-})
+watch(
+  body,
+  (text) => {
+    if (restoring) return
+    error.value = ''
+    draftVersion++
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = undefined
+      void saveDraft(text)
+    }, DRAFT_DELAY_MS)
+  },
+  { flush: 'sync' },
+)
 
-onMounted(loadDraft)
-onBeforeUnmount(() => {
-  // Flush so leaving the ticket inside the debounce window does not lose the text.
+function flushDraft(): void {
+  draftVersion++
   if (timer !== undefined) {
     clearTimeout(timer)
+    timer = undefined
     void saveDraft(body.value)
   }
-})
+}
+
+function switchMode(note: boolean): void {
+  if (internal.value === note || sending.value) return
+  flushDraft()
+  internal.value = note
+  error.value = ''
+  restoring = true
+  body.value = ''
+  restoring = false
+  void loadDraft()
+  area.value?.focus()
+}
+
+onMounted(loadDraft)
+onBeforeUnmount(flushDraft)
 
 async function submit(): Promise<void> {
   const text = body.value.trim()
@@ -70,19 +98,27 @@ async function submit(): Promise<void> {
     sending.value = false
     return
   }
+  body.value = ''
   clearTimeout(timer)
   timer = undefined
-  body.value = ''
   await saveDraft('')
   sending.value = false
   emit('sent')
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault()
     void submit()
   }
+}
+
+function discard(): void {
+  if (sending.value || !body.value || !window.confirm(en.reply.discardPrompt)) return
+  body.value = ''
+  flushDraft()
+  area.value?.focus()
 }
 
 function insertCanned(text: string): void {
@@ -107,7 +143,7 @@ function insertCanned(text: string): void {
           class="mode"
           :aria-pressed="!internal"
           :disabled="sending"
-          @click="internal = false"
+          @click="switchMode(false)"
         >
           {{ en.reply.reply }}
         </button>
@@ -116,7 +152,7 @@ function insertCanned(text: string): void {
           class="mode"
           :aria-pressed="internal"
           :disabled="sending"
-          @click="internal = true"
+          @click="switchMode(true)"
         >
           {{ en.reply.note }}
         </button>
@@ -141,6 +177,9 @@ function insertCanned(text: string): void {
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="foot">
       <span class="hint">{{ en.reply.hint }}</span>
+      <button v-if="body" class="discard" type="button" :disabled="sending" @click="discard">
+        {{ en.reply.discard }}
+      </button>
       <button type="submit" class="send" :disabled="sending || body.trim() === ''">
         {{ sending ? en.reply.sending : internal ? en.reply.sendNote : en.reply.send }}
       </button>
@@ -149,6 +188,15 @@ function insertCanned(text: string): void {
 </template>
 
 <style scoped>
+.discard {
+  border: 0;
+  color: var(--esc-panel-text);
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+}
 .reply {
   display: flex;
   flex-direction: column;

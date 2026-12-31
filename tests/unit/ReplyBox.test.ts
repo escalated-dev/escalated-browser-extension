@@ -33,6 +33,72 @@ afterEach(() => {
 })
 
 describe('ReplyBox', () => {
+  it('only discards the active draft after confirmation', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    try {
+      await getChromeFake().storage.session.set({ 'draft:ESC-1': 'Draft', 'draft:ESC-1:note': 'Note' })
+      const w = box()
+      await flushPromises()
+      await w.get('.discard').trigger('click')
+      expect(value(w)).toBe('Draft')
+      await w.get('.discard').trigger('click')
+      await flushPromises()
+      expect(value(w)).toBe('')
+      expect(getChromeFake().storage.session.dump()).toEqual({ 'draft:ESC-1:note': 'Note' })
+      expect(replyCalls()).toHaveLength(0)
+      w.unmount()
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+
+  it('removes an obsolete rejection when editing the reply', async () => {
+    sendMessage.mockResolvedValueOnce({ ok: false, error: { status: 422, message: 'Too short' } })
+    const w = box()
+    await flushPromises()
+    await w.get('textarea').setValue('x')
+    await w.get('button.send').trigger('click')
+    await flushPromises()
+    expect(w.get('[role=alert]').text()).toBe('Too short')
+    await w.get('textarea').setValue('Longer text')
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('does not send when committing an input method candidate', async () => {
+    const w = box()
+    await flushPromises()
+    await w.get('textarea').setValue('こんにちは')
+    await w.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+    expect(replyCalls()).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('persists internal notes separately and restores the public draft on reopen', async () => {
+    const w = box()
+    await flushPromises()
+    await w.get('textarea').setValue('Public')
+    await w.findAll('button.mode')[1]!.trigger('click')
+    await flushPromises()
+    expect(value(w)).toBe('')
+    await w.get('textarea').setValue('Agent only')
+    w.unmount()
+    await flushPromises()
+    expect(getChromeFake().storage.session.dump()).toEqual({
+      'draft:ESC-1': 'Public',
+      'draft:ESC-1:note': 'Agent only',
+    })
+    const again = box()
+    await flushPromises()
+    expect(value(again)).toBe('Public')
+    await again.findAll('button.mode')[1]!.trigger('click')
+    await flushPromises()
+    expect(value(again)).toBe('Agent only')
+    await again.get('button.send').trigger('click')
+    await flushPromises()
+    expect(getChromeFake().storage.session.dump()).toEqual({ 'draft:ESC-1': 'Public' })
+  })
+
   it('sends a public reply by default and a note after toggling', async () => {
     const w = box()
     await flushPromises()

@@ -65,6 +65,109 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('combines a pending search with a tab change in one request', async () => {
+    vi.useFakeTimers()
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('#queue-search').setValue('shipping')
+    await w.findAll('button.tab')[1]!.trigger('click')
+    await flushPromises()
+    expect(listArgs()[1]).toEqual({ unassigned: true, search: 'shipping', page: 1 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listArgs()).toHaveLength(2)
+  })
+
+  it('ignores a stale response during debounce and restores the current queue on clear', async () => {
+    vi.useFakeTimers()
+    let finish!: (value: unknown) => void
+    sendMessage
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce(page({ data: [ticket(2)] }))
+    const w = mount(QueueView, { props: { session } })
+    const input = w.get('#queue-search')
+    await input.setValue('billing')
+    finish(page({ data: [ticket(1)] }))
+    await flushPromises()
+    expect(w.find('button.row').exists()).toBe(false)
+    await input.setValue('')
+    await flushPromises()
+    expect(w.get('button.row').text()).toContain('ESC-2')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listArgs()).toHaveLength(2)
+  })
+
+  it('submits with Enter once, ignoring IME composition', async () => {
+    vi.useFakeTimers()
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    const input = w.get('#queue-search')
+    await input.setValue('  billing  ')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(listArgs()).toHaveLength(1)
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(listArgs()[1]).toEqual({ assigned_to: 7, search: 'billing', page: 1 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listArgs()).toHaveLength(2)
+  })
+
+  it('refreshes the current queue in place and retries page one after a refresh failure', async () => {
+    sendMessage
+      .mockResolvedValueOnce(page({ data: [] }))
+      .mockResolvedValueOnce(page({ data: [ticket(1)], last_page: 3 }))
+      .mockResolvedValueOnce({ ok: false, error: { status: 500, message: 'Oops' } })
+      .mockResolvedValueOnce(page({ data: [ticket(2)] }))
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('select').setValue('closed')
+    await flushPromises()
+    await w.get('button.refresh').trigger('click')
+    await flushPromises()
+    expect(w.get('button.row').text()).toContain('ESC-1')
+    await w.get('button.link:not(.refresh)').trigger('click')
+    await flushPromises()
+    expect(listArgs()[3]).toEqual({ assigned_to: 7, status: 'closed', page: 1 })
+    expect(w.get('button.row').text()).toContain('ESC-2')
+  })
+
+  it('shows just the retry action on a failed second page and preserves the first page', async () => {
+    sendMessage
+      .mockResolvedValueOnce(page({ data: [ticket(1)], last_page: 2 }))
+      .mockResolvedValueOnce({ ok: false, error: { status: 503, message: 'retry later' } })
+      .mockResolvedValueOnce(page({ data: [ticket(2)], current_page: 2, last_page: 2 }))
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('button.more').trigger('click')
+    await flushPromises()
+    expect(w.find('button.more').exists()).toBe(false)
+    expect(w.findAll('button.row')).toHaveLength(1)
+    await w.get('button.link').trigger('click')
+    await flushPromises()
+    expect(listArgs().map((q) => q.page)).toEqual([1, 2, 2])
+    expect(w.findAll('button.row')).toHaveLength(2)
+  })
+
+  it('refreshes an overlapping ticket in place rather than showing it twice', async () => {
+    sendMessage
+      .mockResolvedValueOnce(page({ data: [ticket(1), ticket(2)], last_page: 2 }))
+      .mockResolvedValueOnce(
+        page({ data: [ticket(2, { subject: 'Updated' }), ticket(3)], current_page: 2, last_page: 2 }),
+      )
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('button.more').trigger('click')
+    await flushPromises()
+    const rows = w.findAll('button.row')
+    expect(rows).toHaveLength(3)
+    expect(rows[1]!.text()).toContain('Updated')
+    expect(rows[2]!.text()).toContain('ESC-3')
+  })
+
   it('loads Mine by default and maps tabs to queries', async () => {
     const w = mount(QueueView, { props: { session } })
     await flushPromises()
