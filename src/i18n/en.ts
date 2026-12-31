@@ -113,6 +113,8 @@ export const en = {
     placeholderReply: 'Write a reply to the customer',
     placeholderNote: 'Write a note only staff can see',
     send: 'Send reply',
+    discard: 'Discard',
+    discardPrompt: 'Discard this draft? This cannot be undone.',
     sendNote: 'Add note',
     sending: 'Sending...',
     canned: 'Insert canned response',

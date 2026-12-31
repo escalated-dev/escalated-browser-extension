@@ -33,6 +33,25 @@ afterEach(() => {
 })
 
 describe('ReplyBox', () => {
+  it('only discards the active draft after confirmation', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    try {
+      await getChromeFake().storage.session.set({ 'draft:ESC-1': 'Draft', 'draft:ESC-1:note': 'Note' })
+      const w = box()
+      await flushPromises()
+      await w.get('.discard').trigger('click')
+      expect(value(w)).toBe('Draft')
+      await w.get('.discard').trigger('click')
+      await flushPromises()
+      expect(value(w)).toBe('')
+      expect(getChromeFake().storage.session.dump()).toEqual({ 'draft:ESC-1:note': 'Note' })
+      expect(replyCalls()).toHaveLength(0)
+      w.unmount()
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+
   it('removes an obsolete rejection when editing the reply', async () => {
     sendMessage.mockResolvedValueOnce({ ok: false, error: { status: 422, message: 'Too short' } })
     const w = box()

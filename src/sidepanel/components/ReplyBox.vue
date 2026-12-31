@@ -114,6 +114,13 @@ function onKeydown(e: KeyboardEvent): void {
   }
 }
 
+function discard(): void {
+  if (sending.value || !body.value || !window.confirm(en.reply.discardPrompt)) return
+  body.value = ''
+  flushDraft()
+  area.value?.focus()
+}
+
 function insertCanned(text: string): void {
   const el = area.value
   const at = el?.selectionStart ?? body.value.length
@@ -170,6 +177,9 @@ function insertCanned(text: string): void {
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="foot">
       <span class="hint">{{ en.reply.hint }}</span>
+      <button v-if="body" class="discard" type="button" :disabled="sending" @click="discard">
+        {{ en.reply.discard }}
+      </button>
       <button type="submit" class="send" :disabled="sending || body.trim() === ''">
         {{ sending ? en.reply.sending : internal ? en.reply.sendNote : en.reply.send }}
       </button>
@@ -178,6 +188,15 @@ function insertCanned(text: string): void {
 </template>
 
 <style scoped>
+.discard {
+  border: 0;
+  color: var(--esc-panel-text);
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+}
 .reply {
   display: flex;
   flex-direction: column;
