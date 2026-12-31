@@ -91,11 +91,18 @@ function reload(): void {
   void load(1)
 }
 
-watch(tab, reload, { immediate: true })
+function changeFilter(): void {
+  clearTimeout(timer)
+  timer = undefined
+  const current = search.value.trim()
+  if (term.value !== current) term.value = current
+  else reload()
+}
+
+watch([tab, status], changeFilter, { immediate: true })
 watch(term, reload)
-watch(status, reload)
 watch(openFilter, () => {
-  if (status.value === 'default') reload()
+  if (status.value === 'default') changeFilter()
 })
 function searchNow(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return

@@ -65,6 +65,18 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('combines a pending search with a tab change in one request', async () => {
+    vi.useFakeTimers()
+    const w = mount(QueueView, { props: { session } })
+    await flushPromises()
+    await w.get('#queue-search').setValue('shipping')
+    await w.findAll('button.tab')[1]!.trigger('click')
+    await flushPromises()
+    expect(listArgs()[1]).toEqual({ unassigned: true, search: 'shipping', page: 1 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listArgs()).toHaveLength(2)
+  })
+
   it('ignores a stale response during debounce and restores the current queue on clear', async () => {
     vi.useFakeTimers()
     let finish!: (value: unknown) => void
