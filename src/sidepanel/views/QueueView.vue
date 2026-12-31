@@ -101,16 +101,38 @@ function searchNow(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return
   event.preventDefault()
   clearTimeout(timer)
+  timer = undefined
   term.value = search.value.trim()
 }
 
 watch(search, (v) => {
   clearTimeout(timer)
+  const next = v.trim()
+  if (next === term.value) {
+    if (loading.value && timer !== undefined) reload()
+    timer = undefined
+    return
+  }
+  // Ignore any in-flight response before the new search starts.
+  seq++
+  failed.value = false
+  loading.value = true
+  items.value = []
+  page.value = lastPage.value = 0
+  if (!next) {
+    timer = undefined
+    term.value = ''
+    return
+  }
   timer = setTimeout(() => {
-    term.value = v.trim()
+    timer = undefined
+    term.value = next
   }, 300)
 })
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => {
+  seq++
+  clearTimeout(timer)
+})
 
 // Coming back from a ticket keeps the tab and search; refresh the list in place.
 let activatedOnce = false

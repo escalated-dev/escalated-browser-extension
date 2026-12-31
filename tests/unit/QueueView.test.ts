@@ -65,6 +65,30 @@ afterEach(() => {
 })
 
 describe('QueueView', () => {
+  it('ignores a stale response during debounce and restores the current queue on clear', async () => {
+    vi.useFakeTimers()
+    let finish!: (value: unknown) => void
+    sendMessage
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce(page({ data: [ticket(2)] }))
+    const w = mount(QueueView, { props: { session } })
+    const input = w.get('#queue-search')
+    await input.setValue('billing')
+    finish(page({ data: [ticket(1)] }))
+    await flushPromises()
+    expect(w.find('button.row').exists()).toBe(false)
+    await input.setValue('')
+    await flushPromises()
+    expect(w.get('button.row').text()).toContain('ESC-2')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(listArgs()).toHaveLength(2)
+  })
+
   it('submits with Enter once, ignoring IME composition', async () => {
     vi.useFakeTimers()
     const w = mount(QueueView, { props: { session } })
