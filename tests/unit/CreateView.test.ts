@@ -152,6 +152,22 @@ describe('CreateView submit', () => {
     expect(w.find('[data-field=email] .field-error').exists()).toBe(true)
   })
 
+  it('does not navigate away from the queue when a dismissed create request finishes', async () => {
+    let release!: (value: unknown) => void
+    handlers.createTicket = () =>
+      new Promise((resolve) => {
+        release = resolve
+      })
+    const w = await open()
+    await fill(w)
+    await w.get('form').trigger('submit')
+    w.unmount()
+    showQueue()
+    release(ok({ data: { reference: 'ESC-55' } }))
+    await flushPromises()
+    expect(router.view).toBe('queue')
+  })
+
   it('validates required fields and the email before calling the API', async () => {
     const w = await open()
     await w.find('form').trigger('submit')

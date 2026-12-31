@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { CreateTicketInput, Department, Session } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { send } from '@/background/messages'
@@ -39,6 +39,10 @@ const form = reactive({
 })
 const departments = ref<Department[]>([])
 const busy = ref(false)
+let active = true
+onBeforeUnmount(() => {
+  active = false
+})
 const errors = reactive<Partial<Record<Field, string>>>({})
 const formError = ref('')
 
@@ -122,7 +126,7 @@ async function submit(): Promise<void> {
     const res = await send('createTicket', body)
     const reference = res?.data?.reference
     if (typeof reference !== 'string' || !reference) throw new ApiError(en.create.failed, 0)
-    openTicket(reference)
+    if (active) openTicket(reference)
   } catch (e) {
     if (e instanceof ApiError && e.status === 422 && e.errors && Object.keys(e.errors).length > 0) {
       applyServerErrors(e.errors)
